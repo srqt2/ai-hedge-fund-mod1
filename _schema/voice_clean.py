@@ -103,9 +103,17 @@ def walk(o):
     return o
 
 
+import sys
+# If invoked with explicit file path(s) (e.g. `voice_clean.py output/AMAT/AMAT.json`),
+# clean exactly those; otherwise fall back to the legacy hardcoded ticker sweep.
+_args = sys.argv[1:]
+if _args:
+    _targets = [(Path(a).stem, Path(a)) for a in _args]
+else:
+    _targets = [(t, GER_OUTPUT / t / f"{t}.json") for t in TICKERS]
+
 total_before, total_after = 0, 0
-for t in TICKERS:
-    src = GER_OUTPUT / t / f"{t}.json"
+for t, src in _targets:
     if not src.exists():
         print(f"!! missing {src}")
         continue

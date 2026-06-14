@@ -80,7 +80,14 @@ def persona_fair_value(p, price):
     conf01 = _conf01(p.get("confidence"))
     km = p.get("key_metrics") or {}
     explicit = None
-    if isinstance(km, dict):
+    # Personas may state their fair value as a top-level field; honor that first.
+    for tk in ("fair_value_per_share", "fair_value", "intrinsic_value_per_share",
+               "intrinsic_value", "price_target", "value_per_share"):
+        tv = _num(p.get(tk))
+        if tv is not None and tv > 0:
+            explicit = tv
+            break
+    if explicit is None and isinstance(km, dict):
         for k, v in km.items():
             kl = k.lower()
             if any(s in kl for s in ("pct", "ratio", "margin", "yield", "momentum")):
@@ -93,7 +100,7 @@ def persona_fair_value(p, price):
     # Use a stated anchor if it's a plausible fair value (0.25x-4x price). This keeps a
     # legitimately-bearish DCF (~40% below price) while still dropping absurd deep-value
     # screens like a Graham Number that sits at a tiny fraction of price.
-    if explicit is not None and price and 0.25 * price <= explicit <= 4.0 * price:
+    if explicit is not None and price and 0.20 * price <= explicit <= 4.0 * price:
         return round(explicit, 2), "stated"
     if not price:
         return (round(explicit, 2), "stated") if explicit else (None, None)
@@ -225,10 +232,17 @@ def main():
         if signal not in SIGNAL_VALUE:
             signal = "neutral"
         counts[signal] += 1
-        personas_out.append({"id": pid, "display": meta["display"], "lens": meta["lens"],
-                             "signal": signal, "confidence": sig.get("confidence"),
-                             "reasoning": sig.get("reasoning", ""), "key_metrics": sig.get("key_metrics", {}),
-                             "data_gaps": sig.get("data_gaps", [])})
+        row = {"id": pid, "display": meta["display"], "lens": meta["lens"],
+               "signal": signal, "confidence": sig.get("confidence"),
+               "reasoning": sig.get("reasoning", ""), "key_metrics": sig.get("key_metrics", {}),
+               "data_gaps": sig.get("data_gaps", [])}
+        # Propagate any top-level stated fair value so the consensus uses the analyst's
+        # own number rather than imputing from signal+confidence.
+        for tk in ("fair_value_per_share", "fair_value", "intrinsic_value_per_share",
+                   "intrinsic_value", "price_target", "value_per_share"):
+            if sig.get(tk) is not None:
+                row[tk] = sig.get(tk)
+        personas_out.append(row)
 
     specialists_out = []
     for sp in SPECIALISTS:
